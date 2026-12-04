@@ -188,8 +188,15 @@ python3 mods/opus/bench.py song.opus ref.raw [--seek MS] [--prof]
 | Test | Result |
 |---|---|
 | 20/10/5/2.5/40/60/120 ms frames, 32–510 kbit/s, CBR, mono, 460 KB cover tag spanning 110 pages, seeks | 71–73 dB SNR against libopus's float decoder (max error 7 LSB, 26 at 64 kbit/s) |
-| Hybrid/SILK files | refused at open |
+| Hybrid/SILK files | refused at open; later codec commands do not call the unopened Vorbis decoder |
 | Emulator, FAT32 and exFAT cards | `.opus` listed; Now Playing shows TITLE/ARTIST; library scan fills All Songs, Artists (`ALBUMARTIST`), Albums. Playback from the browser and from an album matches the reference block for block. Seek lands on the requested sample |
+
+To test the rejected-track path:
+
+```sh
+ffmpeg -f lavfi -i sine=d=2 -c:a libopus -application voip -ac 1 -b:a 16k silk.opus
+python3 mods/opus/bench.py silk.opus --expect-rejected
+```
 
 **Tag padding.** Taggers (mutagen/Picard, opusenc) pad OpusTags with about 1 KB of zeros after the last comment. The stock Vorbis-comment parser (0x0306efae) has no comment count and reads each comment's key one byte per file read. It took the zeros for zero-length comments, seeked back and re-read the same bytes until its 512-unknown-keys limit: about 130 KB of one-byte reads per Opus file. 25 small Opus files cost 3.3 million SD reads and 80 s of emulated time. A zero-length comment is invalid in Vorbis too, so the per-comment length check (0x0306f008) now also stops on zero. The same 25 files now take 91 reads, and every title, album and album artist still reaches the database.
 

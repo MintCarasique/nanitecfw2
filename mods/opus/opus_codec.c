@@ -146,7 +146,11 @@ struct opus_state {
     int eof;
 };
 static struct opus_state *S;
-#define OPUS_MAGIC 0x4F505553u        /* RAM outside the image is not cleared at load */
+/* RAM outside the image is not cleared at load. Only OPEN chooses the
+   codec. An Opus stream rejected at OPEN was never opened by Tremor, so
+   later decode/buffer/close commands must not be forwarded to it. */
+#define OPUS_ACTIVE 0x4F505553u
+#define OPUS_INACTIVE 0x4F50535Au
 static uint32_t mode_opus;
 
 static int ogg_fill(struct ogg *o)
@@ -451,7 +455,7 @@ static int opus_fn(int cmd, intptr_t p1, intptr_t p2, intptr_t p3)
     case 7:  *(int *)p1 = (int)((uint32_t)S->pos / 48u); return 1;
     case 12: return op_decode();
     case 14: return op_seek((int)p1);
-    case 15: mode_opus = 0; return 1;
+    case 15: mode_opus = OPUS_INACTIVE; return 1;
     case 10: case 17:
         return STOCK_OGG(cmd, p1, p2, p3);                 /* buffer hand-off, 16 bit */
     default: return 0;
@@ -477,13 +481,15 @@ __attribute__((used)) int ogg_entry(int cmd, intptr_t p1, intptr_t p2, intptr_t 
             OUT_STATE[2] = 0;
             OUT_STATE[3] = F_HANDLE;
             int ok = op_open();
-            mode_opus = ok ? OPUS_MAGIC : 0;
+            mode_opus = ok ? OPUS_ACTIVE : OPUS_INACTIVE;
             return ok;
         }
         mode_opus = 0;
         return STOCK_OGG(cmd, p1, p2, p3);
     }
-    if (mode_opus == OPUS_MAGIC)
+    if (mode_opus == OPUS_ACTIVE)
         return opus_fn(cmd, p1, p2, p3);
+    if (mode_opus == OPUS_INACTIVE)
+        return cmd == 15;  /* close is idempotent; all other commands fail */
     return STOCK_OGG(cmd, p1, p2, p3);
 }

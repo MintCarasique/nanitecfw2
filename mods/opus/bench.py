@@ -28,6 +28,8 @@ def main():
     ap.add_argument('ref', nargs='?')
     ap.add_argument('--bin', default=__file__.rsplit('/', 1)[0] + '/build/opus.bin')
     ap.add_argument('--seek', type=int)
+    ap.add_argument('--expect-rejected', action='store_true',
+                    help='verify that unsupported Opus fails open without calling stock Vorbis')
     ap.add_argument('--out')
     ap.add_argument('--prof', action='store_true', help='per-function breakdown (needs opus.elf next to the .bin)')
     a = ap.parse_args()
@@ -46,6 +48,12 @@ def main():
     uc.mem_write(F_HANDLE, struct.pack('<I', 7))
     uc.mem_write(OUT_BUFS, struct.pack('<2I', BUF0, BUF1))
     st = {'pos': 0}
+
+    def unexpected_vorbis(uc, addr, size, _):
+        raise AssertionError('unsupported Opus was dispatched to the stock Vorbis codec')
+
+    if a.expect_rejected:
+        uc.hook_add(UC_HOOK_CODE, unexpected_vorbis, begin=0x29D0, end=0x29D0)
 
     def stub(uc, addr, size, _):
         r0, r1, r2 = (uc.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
@@ -80,11 +88,21 @@ def main():
         uc.reg_write(UC_ARM_REG_SP, 0x0107F000)
         uc.reg_write(UC_ARM_REG_LR, RET | 1)
         uc.emu_start(ENTRY | 1, RET, count=200_000_000)
+        assert uc.reg_read(UC_ARM_REG_PC) == RET, f'codec command {cmd} did not return'
         return uc.reg_read(UC_ARM_REG_R0)
 
     def u32(addr):
         return struct.unpack('<I', uc.mem_read(addr, 4))[0]
 
+    if a.expect_rejected:
+        # The real runtime can still query or close after OPEN fails.
+        assert call(8) == 0, 'expected unsupported Opus to fail open'
+        for cmd in (3, 4, 5, 6, 7, 10, 12, 14, 17):
+            assert call(cmd, 0x0107F800, 0x0107F804) == 0, f'command {cmd} accepted after failed open'
+        assert call(15) == 1, 'close after failed open should be harmless'
+        assert call(12) == 0, 'decode accepted after close'
+        print('unsupported Opus rejected without entering stock Vorbis')
+        return
     c0 = cnt[0]
     assert call(8) == 1, 'open failed'
     c_open = cnt[0] - c0
