@@ -5,10 +5,12 @@
 #
 #   OUT_DIR/NANOV300_mod.IMG   nanitec300: Shuffle, Random Album, true shuffle, fixes, and
 #                              navilib (titles from tags, albums by ALBUM + ALBUMARTIST,
-#                              CUE sheets and Power saving switches in Settings)   dated $DATE
+#                              CUE sheets and Power saving switches in Settings)
+#                              + turbo300 (faster library refresh and boot logo)
+#                              + opus300 (.opus playback)                         dated $DATE
 #
 # (Power saving used to be a separate NANOV300_mod_power.IMG; it is a switch in
-# System Settings now. turbo and opus are V2.0.0 only so far.)
+# System Settings now.)
 # To go back to stock, flash the official NANOV300.IMG itself (same date, see README.md).
 set -e
 IN=${1:?usage: ./build300.sh NANOV300.IMG [OUT_DIR]}
@@ -18,7 +20,11 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 PY=${PYTHON:-python3}
 
 mkdir -p "$OUT"
-"$PY" "$HERE/mods/nanitec300.py" "$IN" "$OUT/NANOV300_mod.IMG" --date "$DATE"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+"$PY" "$HERE/mods/nanitec300.py" "$IN" "$TMP/nanitec.IMG" --date "$DATE"
+"$PY" "$HERE/mods/turbo300.py" "$TMP/nanitec.IMG" "$TMP/turbo.IMG"
+"$PY" "$HERE/mods/opus300.py" "$TMP/turbo.IMG" "$OUT/NANOV300_mod.IMG"
 
 # every byte the mod overwrites must be unused by live stock code (needs capstone)
 if "$PY" -c 'import capstone' 2>/dev/null; then

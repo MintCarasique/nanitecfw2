@@ -6,6 +6,9 @@
   python3 tools/emu300.py IMG WORKDIR history        next/prev walk the shuffle history (60 s tracks)
   python3 tools/emu300.py IMG WORKDIR power off       clocks, sleeping and wheel timer while playing (default settings; Power saving On: tools/settingstest300.py)
   python3 tools/emu300.py IMG WORKDIR titles         library uses TITLE tags (needs ffmpeg for test files)
+  python3 tools/emu300.py IMG WORKDIR turbo REF.IMG  device reads during a library update, IMG vs REF.IMG
+                                                     (same image without turbo300); databases must match
+  python3 tools/emu300.py IMG WORKDIR opus           .opus files scanned with their tags and played (ffmpeg)
 
 WORKDIR gets the virtual eMMC, generated music and screenshots.
 """
@@ -33,6 +36,10 @@ def tone(path, seconds, hz):
 
 
 def make_music(d):
+    orig_make_music(d)
+
+
+def orig_make_music(d):
     hz = 200
     for a in range(4):
         for t in range(1, 6):
@@ -372,11 +379,112 @@ def titles(img, work):
     r.close()
 
 
+READ_BODY = (0x03061246, 0x0306139A)   # card_read / slot-0 read wrapper, after the first 4 bytes:
+                                       # reached once per real device read, with or without turbo300
+
+
+def turbo_music(d):
+    orig_make_music(d)
+    tagged_music(d)
+
+
+def library_reads(img, work, tag):
+    global make_music
+    make_music = turbo_music
+    nand = setup(img, work)
+    r = Run(img, nand, work, tag)
+    cnt = {a: 0 for a in READ_BODY}
+    def hook(uc, addr, size, _):
+        if uc.mem_read(SCREEN, 1)[0] == 0x0d:
+            cnt[addr] += 1
+    for a in READ_BODY:
+        r.uc.hook_add(UC_HOOK_CODE, hook, begin=a, end=a)
+    t0 = r.b.vtime()
+    r.update_library()
+    t = r.b.vtime() - t0
+    r.close()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import dbcheck
+    d = dbcheck.Dump.from_nand(nand)
+    count = struct.unpack_from('<H', d.read(0, 0x40), 0x2e)[0]
+    recs = [tuple(sorted(x.items())) for x in dbcheck.records(d, count)]
+    print(f'        {tag}: internal flash {cnt[READ_BODY[0]]}, SD {cnt[READ_BODY[1]]} reads, {count} songs, '
+          f'{t:.1f} s emulated')
+    return cnt, recs
+
+
+def turbo(img, work):
+    if len(sys.argv) < 5:
+        raise SystemExit('turbo needs REF.IMG (the same build without turbo300)')
+    ref = sys.argv[4]
+    c0, r0 = library_reads(ref, os.path.join(work, 'ref'), 'ref')
+    c1, r1 = library_reads(img, os.path.join(work, 'mod'), 'turbo')
+    a0, a1 = sum(c0.values()), sum(c1.values())
+    print(f'        all device reads {a0} -> {a1} ({100 * (a1 - a0) / max(a0, 1):+.0f} %)')
+    check(r0 == r1 and len(r1) > 0, f'same database ({len(r1)} songs)')
+    check(a1 < a0 * 0.7, 'at least 30 % fewer device reads')
+
+
+OPUS_FILES = [('Opus', '01 low.opus', 440, 'Low Tone'), ('Opus', '02 high.opus', 660, 'High Tone')]
+
+
+def opus_music(d):
+    import subprocess
+    if not shutil.which('ffmpeg'):
+        raise SystemExit('opus test needs ffmpeg on PATH')
+    for i, (folder, name, hz, title) in enumerate(OPUS_FILES):
+        os.makedirs(os.path.join(d, folder), exist_ok=True)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                        f'sine=frequency={hz}:duration=40:sample_rate=48000', '-ac', '2',
+                        '-c:a', 'libopus', '-b:a', '128k',
+                        '-metadata', f'title={title}', '-metadata', 'artist=Opus Tester',
+                        '-metadata', 'album=Opus Test', '-metadata', f'track={i + 1}',
+                        os.path.join(d, folder, name)], check=True)
+
+
+def opus(img, work):
+    global make_music
+    make_music = opus_music
+    nand = setup(img, work)
+    r = Run(img, nand, work, 'opus')
+    r.update_library()
+    r.shot('after_update')
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import dbcheck
+    d = dbcheck.Dump.from_nand(nand)
+    count = struct.unpack_from('<H', d.read(0, 0x40), 0x2e)[0]
+    recs = list(dbcheck.records(d, count))
+    titles = {x['title'] for x in recs}
+    print(f'        {count} songs: {sorted(titles)}')
+    check(count == len(OPUS_FILES) and titles == {t for *_, t in OPUS_FILES}, '.opus scanned with TITLE tags')
+    import wave
+    path = os.path.join(work, 'opus_play.wav')
+    r.press('back', 'back', 'back', after=0.6)
+    w = r.b.capture_audio(path)
+    r.press('ok', 'ok')                 # Music play > first song
+    r.adv(6)
+    r.shot('playing')
+    w.close()
+    r.b.audio_out = None
+    r.close()
+    with wave.open(path) as w:
+        pcm = w.readframes(w.getnframes())
+    left = struct.unpack(f'<{len(pcm) // 2}h', pcm)[0::2]
+    tail = left[len(left) // 3:]                    # skip the start of playback
+    peak = max((abs(v) for v in tail), default=0)
+    zc = sum(1 for a, b in zip(tail, tail[1:]) if (a < 0) != (b < 0))
+    cyc = zc / 2 / max(len(tail), 1)                # cycles per output sample
+    hz = cyc * 48000
+    print(f'        captured {len(left)} frames, peak {peak}, tone {hz:.0f} Hz (at 48 kHz)')
+    check(peak > 2000 and any(abs(hz - f) < 0.03 * f for _, _, f, _ in OPUS_FILES), 'plays the Opus tone')
+
+
 def main(argv):
     if len(argv) < 3:
         raise SystemExit(__doc__)
     img, work, what = argv[0], argv[1], argv[2]
-    res = {'ramwatch': ramwatch, 'shuffle': shuffle, 'history': history, 'power': power, 'titles': titles}[what](img, work)
+    res = {'ramwatch': ramwatch, 'shuffle': shuffle, 'history': history, 'power': power, 'titles': titles,
+           'turbo': turbo, 'opus': opus}[what](img, work)
     if what == 'power' and len(argv) > 3:
         b_core, cnt, periods = res
         if argv[3] == 'on':

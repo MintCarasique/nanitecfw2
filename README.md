@@ -3,13 +3,14 @@
 Custom firmware mods for the **SNOWSKY (FiiO) ECHO NANO**, firmware **V2.0.0** (`NANOV200.IMG`)
 and **V3.0.0** (`NANOV300.IMG`), and the emulator they were built and tested in.
 
-> **This fork** adds the [V3.0.0 port](#v300-nanitec300) of the nanitec and navilib mods: Shuffle
-> and Random Album in the main menu with a proper shuffle icon, **true shuffle** (next/prev walk a
-> hidden shuffled playlist, like an iPod), titles from tags, albums by ALBUM + ALBUMARTIST, CUE sheets
-> and Power saving switches in Settings, and the nanitec fixes. Everything below that section is the
+> **This fork** adds the [V3.0.0 port](#v300-nanitec300) of all four mods (nanitec, navilib, turbo,
+> opus): Shuffle and Random Album in the main menu with a proper shuffle icon, **true shuffle**
+> (next/prev walk a hidden shuffled playlist, like an iPod), titles from tags, albums by ALBUM +
+> ALBUMARTIST, CUE sheets and Power saving switches in Settings, a faster library refresh, Opus
+> playback and the nanitec fixes. Everything below that section is the
 > upstream V2.0.0 documentation.
 
-## V3.0.0: nanitec300
+## V3.0.0: nanitec300, turbo300, opus300
 
 ![V3.0.0 main menu](docs/v300_menu.png)
 
@@ -26,16 +27,19 @@ and **V3.0.0** (`NANOV300.IMG`), and the emulator they were built and tested in.
 | **Library compare fix** | Stock V3.0.0 compares only the first 4 characters when it sorts and groups the library, so "Artist A" and "Artist B" become one artist. The full compare from V2.0.0 is back |
 | **CUE sheets** (Music Settings) | Off (default): `.cue` files are ignored, every audio file is one song. Stock: the stock behaviour |
 | **Power saving** (System Settings) | Off (default) / On: decode core 144 MHz for MP3/AAC/WMA/WAV, 240 for OGG, 288 for FLAC/ALAC (stock up to 480); the CPU sleeps between events with the screen on; wheel polled every 1 ms instead of 0.4 ms |
+| **Faster library refresh** (turbo300) | A sector cache in free RAM while *Update media library* runs: −36 % device reads in the emulator test, identical database. (V2.0.0's turbo has a 28-sector cache; V3.0.0 has room for 18, see [docs](docs/V300.md#turbo-and-opus-on-v300)) |
+| Faster boot logo (turbo300) | 10 ms per frame instead of 25 |
+| **Opus playback** (opus300) | `.opus` files are browsed, scanned with their tags and played (CELT, as libopus/ffmpeg make music files); Music support lists `OPUS:16bit/48kHz`. Same decoder and limits as [V2.0.0's opus](mods/README.md#opus-opus-playback) |
 | About | `3.0.0m` |
-
-turbo and opus are not ported to V3.0.0 yet.
 
 **Build** (Python 3, standard library only; `capstone` optional for the cave check):
 
 ```sh
 ./build300.sh NANOV300.IMG            # out/NANOV300_mod.IMG
-# or directly:
-python3 mods/nanitec300.py NANOV300.IMG out/NANOV300_mod.IMG
+# or step by step:
+python3 mods/nanitec300.py NANOV300.IMG nanitec.IMG
+python3 mods/turbo300.py nanitec.IMG turbo.IMG
+python3 mods/opus300.py turbo.IMG out/NANOV300_mod.IMG
 ```
 
 The script accepts only the official V3.0.0 image (SHA‑256
@@ -49,7 +53,8 @@ same way (the updater doesn't compare dates). If the player doesn't boot, you ne
 [Recovery](#recovery).
 
 How the port was done, what changed in V3.0.0, the true-shuffle analysis and the test results:
-[docs/V300.md](docs/V300.md). Emulator tests: `python3 tools/emu300.py IMG WORKDIR shuffle|history|titles`
+[docs/V300.md](docs/V300.md). Emulator tests: `python3 tools/emu300.py IMG WORKDIR shuffle|history|titles|opus`,
+`… turbo REF.IMG`
 and `python3 tools/settingstest300.py IMG` (library rules, CUE sheets, Power saving, settings saved
 across a reboot).
 
