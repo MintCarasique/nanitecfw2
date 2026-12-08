@@ -1,7 +1,56 @@
 # nanitecfw2
 
-Custom firmware mods for the **SNOWSKY (FiiO) ECHO NANO**, firmware **V2.0.0** (`NANOV200.IMG`),
-and the emulator they were built and tested in.
+Custom firmware mods for the **SNOWSKY (FiiO) ECHO NANO**, firmware **V2.0.0** (`NANOV200.IMG`)
+and **V3.0.0** (`NANOV300.IMG`), and the emulator they were built and tested in.
+
+> **This fork** adds the [V3.0.0 port](#v300-nanitec300) of the nanitec mod: Shuffle and Random
+> Album in the main menu with a proper shuffle icon, **true shuffle** (next/prev walk a hidden
+> shuffled playlist, like an iPod), power saving and the nanitec fixes. Everything below that
+> section is the upstream V2.0.0 documentation.
+
+## V3.0.0: nanitec300
+
+![V3.0.0 main menu](docs/v300_menu.png)
+
+| Feature | |
+|---|---|
+| **Shuffle** (main menu, 6th item, crossed-arrows icon) | Shuffle play mode, starts a random song from All Songs. Back lands on All Songs |
+| **True shuffle** | V3.0.0 already keeps a hidden shuffled playlist with a cursor, but a leftover shortcut made *prev, next* play a new random track instead of the one you came back from. Now next/prev always walk the history: *next, next, prev, next* replays the same tracks, and no track repeats until all have played |
+| **Random Album** (7th item) | A random album, in order from track 1 |
+| Hold-to-scroll acceleration | Holding next/prev in library lists speeds up after 1, 3 and 6 s |
+| Skip unsupported tracks | No popup; playback stops after 10 failures in a row |
+| Screen-off key crash fix | Keys with the screen off go to the music service only while it is loaded |
+| **Power saving** (`--power` image, always on) | Decode core 144 MHz for MP3/AAC/WMA/WAV, 240 for OGG, 288 for FLAC/ALAC (stock up to 480); the CPU sleeps between events with the screen on; wheel polled every 1 ms instead of 0.4 ms |
+| About | `3.0.0m` |
+
+navilib, turbo and opus are not ported to V3.0.0 yet (V3.0.0 rewrote the library sort they hook into),
+and Power saving is not a Settings switch here.
+
+**Build** (Python 3, standard library only; `capstone` optional for the cave check):
+
+```sh
+./build300.sh NANOV300.IMG            # out/NANOV300_mod.IMG and out/NANOV300_mod_power.IMG
+# or directly:
+python3 mods/nanitec300.py [--power] NANOV300.IMG out/NANOV300_mod.IMG
+```
+
+The script accepts only the official V3.0.0 image (SHA‑256
+`5970e2653fc098c6e85601f1a5701140fe9c23c2e58a2d022af749c86e342780`), checks the stock bytes at every
+patch site and fixes up the header copy and CRC. The image is dated 2026‑11‑30, the same day as stock.
+
+**Install:** rename the image to `NANOV300.IMG`, copy it to the root of the internal storage (not the
+microSD card), eject, power off, power on. **Back to stock:** install the official `NANOV300.IMG` the
+same way (the updater doesn't compare dates). If the player doesn't boot, you need Loader mode, see
+[Recovery](#recovery).
+
+How the port was done, what changed in V3.0.0, the true-shuffle analysis and the test results:
+[docs/V300.md](docs/V300.md). Emulator tests: `python3 tools/emu300.py IMG WORKDIR shuffle|history|power on`.
+
+Tested in the emulator, plus an earlier build of the port on a real player. Use at your own risk.
+
+---
+
+# V2.0.0 (upstream)
 
 It started as a port of [nanitecfw](https://github.com/maaraneasi/nanitecfw), which patches V1.7.0,
 to V2.0.0. It then grew a Navidrome-style library, a faster library refresh and Opus playback.
