@@ -3,10 +3,11 @@
 Custom firmware mods for the **SNOWSKY (FiiO) ECHO NANO**, firmware **V2.0.0** (`NANOV200.IMG`)
 and **V3.0.0** (`NANOV300.IMG`), and the emulator they were built and tested in.
 
-> **This fork** adds the [V3.0.0 port](#v300-nanitec300) of the nanitec mod: Shuffle and Random
-> Album in the main menu with a proper shuffle icon, **true shuffle** (next/prev walk a hidden
-> shuffled playlist, like an iPod), power saving and the nanitec fixes. Everything below that
-> section is the upstream V2.0.0 documentation.
+> **This fork** adds the [V3.0.0 port](#v300-nanitec300) of the nanitec and navilib mods: Shuffle
+> and Random Album in the main menu with a proper shuffle icon, **true shuffle** (next/prev walk a
+> hidden shuffled playlist, like an iPod), titles from tags, albums by ALBUM + ALBUMARTIST, CUE sheets
+> and Power saving switches in Settings, and the nanitec fixes. Everything below that section is the
+> upstream V2.0.0 documentation.
 
 ## V3.0.0: nanitec300
 
@@ -20,18 +21,21 @@ and **V3.0.0** (`NANOV300.IMG`), and the emulator they were built and tested in.
 | Hold-to-scroll acceleration | Holding next/prev in library lists speeds up after 1, 3 and 6 s |
 | Skip unsupported tracks | No popup; playback stops after 10 failures in a row |
 | Screen-off key crash fix | Keys with the screen off go to the music service only while it is loaded |
-| **Power saving** (`--power` image, always on) | Decode core 144 MHz for MP3/AAC/WMA/WAV, 240 for OGG, 288 for FLAC/ALAC (stock up to 480); the CPU sleeps between events with the screen on; wheel polled every 1 ms instead of 0.4 ms |
+| **Titles from tags** | Library lists show the TITLE tag (MP3, FLAC, Ogg, ...) instead of the file name; files without one keep the file name |
+| **Navidrome-style albums** | Albums are keyed by ALBUM + ALBUMARTIST (else ARTIST), so two "Remixes" by different artists stay two albums; `ALBUM ARTIST` / `ALBUM_ARTIST` accepted; the first ARTIST / ALBUMARTIST wins; `A; B` is listed under A |
+| **Library compare fix** | Stock V3.0.0 compares only the first 4 characters when it sorts and groups the library, so "Artist A" and "Artist B" become one artist. The full compare from V2.0.0 is back |
+| **CUE sheets** (Music Settings) | Off (default): `.cue` files are ignored, every audio file is one song. Stock: the stock behaviour |
+| **Power saving** (System Settings) | Off (default) / On: decode core 144 MHz for MP3/AAC/WMA/WAV, 240 for OGG, 288 for FLAC/ALAC (stock up to 480); the CPU sleeps between events with the screen on; wheel polled every 1 ms instead of 0.4 ms |
 | About | `3.0.0m` |
 
-navilib, turbo and opus are not ported to V3.0.0 yet (V3.0.0 rewrote the library sort they hook into),
-and Power saving is not a Settings switch here.
+turbo and opus are not ported to V3.0.0 yet.
 
 **Build** (Python 3, standard library only; `capstone` optional for the cave check):
 
 ```sh
-./build300.sh NANOV300.IMG            # out/NANOV300_mod.IMG and out/NANOV300_mod_power.IMG
+./build300.sh NANOV300.IMG            # out/NANOV300_mod.IMG
 # or directly:
-python3 mods/nanitec300.py [--power] NANOV300.IMG out/NANOV300_mod.IMG
+python3 mods/nanitec300.py NANOV300.IMG out/NANOV300_mod.IMG
 ```
 
 The script accepts only the official V3.0.0 image (SHA‑256
@@ -39,12 +43,15 @@ The script accepts only the official V3.0.0 image (SHA‑256
 patch site and fixes up the header copy and CRC. The image is dated 2026‑11‑30, the same day as stock.
 
 **Install:** rename the image to `NANOV300.IMG`, copy it to the root of the internal storage (not the
-microSD card), eject, power off, power on. **Back to stock:** install the official `NANOV300.IMG` the
+microSD card), eject, power off, power on, then run *Media Library → Update media library* once (titles
+and album keys are made by the scanner). **Back to stock:** install the official `NANOV300.IMG` the
 same way (the updater doesn't compare dates). If the player doesn't boot, you need Loader mode, see
 [Recovery](#recovery).
 
 How the port was done, what changed in V3.0.0, the true-shuffle analysis and the test results:
-[docs/V300.md](docs/V300.md). Emulator tests: `python3 tools/emu300.py IMG WORKDIR shuffle|history|power on`.
+[docs/V300.md](docs/V300.md). Emulator tests: `python3 tools/emu300.py IMG WORKDIR shuffle|history|titles`
+and `python3 tools/settingstest300.py IMG` (library rules, CUE sheets, Power saving, settings saved
+across a reboot).
 
 Tested in the emulator, plus an earlier build of the port on a real player. Use at your own risk.
 

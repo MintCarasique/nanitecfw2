@@ -2,11 +2,12 @@
 """nanitec300: rcdri/nanitecfw2's nanitec mod (from maaraneasi/nanitecfw) ported to
 SNOWSKY ECHO NANO V3.0.0 (NANOV300.IMG, 2026-11-30).
 
-  python3 mods/nanitec300.py NANOV300.IMG OUT.IMG [--power] [--no-shuffle] [--date YYYYMMDD]
+  python3 mods/nanitec300.py NANOV300.IMG OUT.IMG [--no-shuffle] [--date YYYYMMDD]
   python3 mods/nanitec300.py --recovery NANOV300.IMG OUT.IMG [--date YYYYMMDD]
   python3 mods/nanitec300.py --print-bytes        (regenerate PREBUILT, needs keystone)
 
-What it changes (as nanitec does for V2.0.0, see mods/README.md):
+What it changes:
+  nanitec (rcdri/nanitecfw2's port of maaraneasi/nanitecfw, see mods/README.md)
   shuffle   main menu gets "Shuffle" (whole card, play mode shuffle, random song)
             and "Random Album" (random album in order from track 1); holding
             next/prev in library lists accelerates.
@@ -17,8 +18,17 @@ What it changes (as nanitec does for V2.0.0, see mods/README.md):
   history   true shuffle: in shuffle order prev/next always walk V3.0.0's own shuffle
             history (a hidden permutation, mod33 0x030816E0), so next after prev
             replays the history instead of drawing a new track.
-  power     (--power) lower decode-core clocks, CPU sleeps between events with the
-            screen on, wheel polled every 1 ms instead of 0.4 ms. Always on.
+
+  navilib (upstream mods/navilib.py)
+  titles    library lists show the TITLE tag instead of the file name (files without
+            one keep their file name).
+  albums    albums are keyed by ALBUM + ALBUMARTIST, so equal album names by different
+            artists stay apart; ALBUM ARTIST / ALBUM_ARTIST accepted; the first ARTIST /
+            ALBUMARTIST wins; "A; B" is listed under A; no song falls out of a list.
+  cue       Music Settings > CUE sheets: Off (default, .cue files are ignored) / Stock.
+  power     System Settings > Power saving: Off (default) / On: lower decode-core
+            clocks, CPU sleeps between events with the screen on, wheel polled every
+            1 ms instead of 0.4 ms.
 
 Every patch site was located in V3.0.0 by matching the V2.0.0 instruction windows
 (tools/reloc.py, 29/29 instructions at each site), and the stock bytes are checked
@@ -374,6 +384,21 @@ PREBUILT = {k: bytes.fromhex(v) for k, v in {
     'key': '10b504f0dcf94ff60403c0f20933020f032a0ad028b99a7882b3013a9a70586814e000221a809a7028e01a8801321a8058600021092a06d301211c2a03d30421382a00d313219970092a17d34ef65821c0f200318a8900f0ff0cbcf1040f06d1b1f800c0acf1010c624507d303e0bcf1080f03d112b900229a7000204ef2f471c0f200310a884ef65824c0f20034852a15d0862a0ed04ff60003c0f209331a788ab3013a1a706289012a2cd100221a70a28125e05c220a804ff0010c03e05a220a804ff0000c2188e9b14cf27012c0f2003210684ef21802cef20002126880ea020080ea104080b24843000ca081bcf1000f05d04ff60003c0f2093332221a704020c4f2000010bd',
     'screenoff': '3878012809d141f63050c0f20830006841f24831cff6c00188427047',
     'b_route': 'e3f7dabf',
+    'n_tie': '1e4c24681e4d6868044464022d682c44b8f8080004ebc027308904ebc026194da868b84207d0af603946174b4ff4807216481bf0abfbe868b04209d0ee603146114b03f580734ff4807210481bf09efb0d480024025b00f580731b5b9a4207d808d31ab10234b4f5807ff3d3012002e0022000e00020bde8f08700bf74c1000308e70003a8ce070300f9090301000300',
+    'b_tie': 'd4f7d1b8',
+    'n_key': '05f5807005f5c0617e2331f8022b22b120f8022b013bf8d10de0012220f8022b013b08d005f5a06131f8022b1ab120f8022b013bf8d100220280012070bd',
+    'n_aa': '30b500230024934211d2c55c0133202df9d05f2df7d0a5f1610cbcf1190f98bf203d11f804c001346545ecd006e011f804c0bcf1000f01d1002030bd012030bd',
+    'n_cut': '05f5a060002230f8121099b13b2903d001327f2af7d30de062b1531e30f81310202901d11a00f8d1002120f812100132042afad3fff7a4bf',
+    'n_mv': '022d01d0062d04d1b0f800c0bcf1000f01d11bf0c3b87047',
+    'n_title': '03880bb906f041ba7047',
+    'n_restore': 'b4f86832acf86832237f67467047',
+    'n_leaf': 'a0f20e1cbcf1010f0cd0bcf1020f09d0bcf1040f0ed0bcf1060f0bd0a0f580700e287047002c0cbf0220002085f868022bf0a3be85f869422bf09fbe',
+    'n_cur': '202801d129f03ebf0b2806d197f8680202280cbf0020012006e00e2806d197f86902012818bf0020a081b18029f048bf',
+    'n_cue_list': '4cf29010c0f2003090f86802022803d02cf47f0c4cf4803ccdf800c67047',
+    'n_wfi': '09490978012901d01af0eab907480068c043c00f7047044a1278012a0cbf4ff47a724ff4c8727047f9c30003b0cb0003',
+    'n_row': 'c4ebc4010d480078012815d10222601f062807d904220938022803d905220538012809d8064842430598104405900698104406900ef1560e704700bff9c30003006cdc02',
+    'b_cut': 'd4f74eba',
+    'b_cur': 'd6f70bb9',
 }.items()}
 
 
@@ -469,25 +494,488 @@ def about_sites():
     return [(32, 0x0307E5B4, '3.0.0'.encode('utf-16le') + b'\0' * 4, new + b'\0' * (16 - len(new)))]
 
 
-def power_sites():
-    s = []
-    def row(i, hz):
-        return (0, CLOCK_ROWS + i * 0x1C + 4, None, struct.pack('<6I', 0, 0, 0, 0, hz, hz))
-    for i in (5, 6, 7, 8, 9, 10, 11):
-        s.append(row(i, 96000000))
-    for i in (14, 15, 16):
-        s.append(row(i, 192000000))
-    for i in (19, 20):
-        s.append(row(i, 240000000))
+# ---------------------------------------------------------------- navilib (V2.0.0 mods/navilib.py)
+# The library and settings half of upstream's navilib, ported to V3.0.0:
+#   - titles from the TITLE tag (the scanner overwrote them with the file name)
+#   - albums keyed by ALBUM + ALBUMARTIST (+0x100 of each record), so equal album names by
+#     different artists stay apart; "ALBUM ARTIST" / "ALBUM_ARTIST" accepted in Vorbis tags,
+#     the first ARTIST / ALBUMARTIST wins, "A; B" is cut to "A" for the Artist list
+#   - song-level sort keeps keys that start with NUL (no song falls out of the lists)
+#   - Music Settings > CUE sheets (Off / Stock): Off makes .cue files invisible to the scanner
+#   - System Settings > Power saving (Off / On): what --power used to build in, switchable
+# The code lives in the unreferenced "All LRC Time Tags" dump in mod0 (V2 0x030512bc).
+NAVI_CAVE = 0x030514A8          # 0x030512BC
+NAVI_CAVE_END = 0x0305173C      # 0x03051550 (V2's string tail was used too; we stop short of it)
+NAVI_CAVE_STOCK = '2de9f04fdff8ec91'
+MEMCPY = 0x03057A02             # 0x030579BA
+UTF8_COPY = 0x0306C6FC          # 0x0306D4A8  stock UTF-8 -> UTF-16 tag copy
+MSG_TEST = 0x0306BA00           # 0x0306B138
+MSG_BITS = 0x0300CBB0           # 0x0300CAC0
+SET_EXIT = 0x0307D30E           # 0x0307D374  settings leaf dispatcher: common exit (saves if changed)
+CUR_CASE_123 = 0x0307B454       # 0x0307B2F4  "current choice" case we displace (System Settings)
+CUR_OUT = 0x0307B490            # 0x0307B330
+CLOCK_NEXT_ROW = 0x0306B70A     # 0x0306AE42
+TIE_CAVE = 0x03050540           # 0x03051650  strings of the unreferenced UMsg.c printf helpers
+TIE_CAVE_END = 0x030505F0       # 0x03051700  (0x0305053C..0x03050540 is a live literal pool: untouched)
+DB_BASE = 0x0300C174            # 0x0300C030  sector of the song records
+FIELD = 0x0300E708              # 0x0300E5DC  index builder: +0 field offset, +4 sector offset
+DB_READ = 0x0306BCCC            # 0x0306B404  read(0x30001, byte address, length, buffer)
+CMP_CACHE = 0x0307CEA8          # 0x0307B5B0  +8/+0xc: last field read for each side (the builder
+                                #             still resets them to -1 for every level)
+CMP_EQUAL = 0x0307C39A          # mod40 compare: "pop {..., pc}" with r0 = 1 (first 4 units equal)
+TIE_BUF = 0x0309F900            # 2 x 0x100 bytes of free RAM (nanitec flags at 0x0309F800)
+CUE_OFF, PWR_OFF = 0x268, 0x269 # settings struct (saved 0x2d8 bytes; 0x25b..0x2d1 unused, as in V2)
+
+ASM_NAVI = {}
+ASM_NAVI['key'] = """
+    add.w   r0, r5, #0x100
+    add.w   r1, r5, #0x600
+    movs    r3, #0x7e
+album_loop:
+    ldrh    r2, [r1], #2
+    cbz     r2, separator
+    strh    r2, [r0], #2
+    subs    r3, #1
+    bne     album_loop
+    b       done
+separator:
+    movs    r2, #1
+    strh    r2, [r0], #2
+    subs    r3, #1
+    beq     done
+    add.w   r1, r5, #0x500
+artist_loop:
+    ldrh    r2, [r1], #2
+    cbz     r2, done
+    strh    r2, [r0], #2
+    subs    r3, #1
+    bne     artist_loop
+done:
+    movs    r2, #0
+    strh    r2, [r0]
+    movs    r0, #1
+    pop     {r4, r5, r6, pc}
+"""
+ASM_NAVI['aa'] = """
+    push    {r4, r5, lr}
+    movs    r3, #0
+    movs    r4, #0
+aa_loop:
+    cmp     r3, r2
+    bhs     aa_end
+    ldrb    r5, [r0, r3]
+    adds    r3, #1
+    cmp     r5, #0x20
+    beq     aa_loop
+    cmp     r5, #0x5f
+    beq     aa_loop
+    sub.w   ip, r5, #0x61
+    cmp.w   ip, #0x19
+    it      ls
+    subls   r5, #0x20
+    ldrb    ip, [r1, r4]
+    adds    r4, #1
+    cmp     r5, ip
+    beq     aa_loop
+    b       aa_fail
+aa_end:
+    ldrb    ip, [r1, r4]
+    cmp.w   ip, #0
+    bne     aa_fail
+    movs    r0, #0
+    pop     {r4, r5, pc}
+aa_fail:
+    movs    r0, #1
+    pop     {r4, r5, pc}
+"""
+ASM_NAVI['cut'] = """
+    add.w   r0, r5, #0x500
+    movs    r2, #0
+cut_loop:
+    ldrh.w  r1, [r0, r2, lsl #1]
+    cbz     r1, cut_done
+    cmp     r1, #0x3b
+    beq     cut_here
+    adds    r2, #1
+    cmp     r2, #0x7f
+    blo     cut_loop
+    b       cut_done
+cut_here:
+    cbz     r2, cut_done
+trim:
+    subs    r3, r2, #1
+    ldrh.w  r1, [r0, r3, lsl #1]
+    cmp     r1, #0x20
+    bne     term
+    movs    r2, r3
+    bne     trim
+term:
+    movs    r1, #0
+nul_fill:
+    strh.w  r1, [r0, r2, lsl #1]
+    adds    r2, #1
+    cmp     r2, #4
+    blo     nul_fill
+cut_done:
+    b.w     {key:#x}
+"""
+ASM_NAVI['mv'] = f"""
+    cmp     r5, #2
+    beq     mv_chk
+    cmp     r5, #6
+    bne     mv_go
+mv_chk:
+    ldrh    ip, [r0]
+    cmp.w   ip, #0
+    bne     mv_skip
+mv_go:
+    b.w     {UTF8_COPY:#x}
+mv_skip:
+    bx      lr
+"""
+# scanner: the call that copies the file name over the parsed title; copy only if it is empty
+ASM_NAVI['title'] = f"""
+    ldrh    r3, [r0]
+    cbnz    r3, keep
+    b.w     {MEMCPY:#x}
+keep:
+    bx      lr
+"""
+# boot: the SAVE-block loader copies known fields one by one (r4 saved block, ip settings)
+ASM_NAVI['restore'] = f"""
+    ldrh.w  r3, [r4, #{CUE_OFF:#x}]
+    strh.w  r3, [ip, #{CUE_OFF:#x}]
+    ldrb    r3, [r4, #0x1c]
+    mov     r7, ip
+    bx      lr
+"""
+# settings leaf dispatcher (mod32 0x0307D090: r0 = node id, r4 = chosen index, r5 = settings).
+# V3.0.0 dispatches with compare chains; ids 0x10e..0x125 take the "id - 0x100 < 14" test,
+# which we replace (and redo for every other id).
+ASM_NAVI['leaf'] = f"""
+    subw    ip, r0, #0x10e
+    cmp.w   ip, #1
+    beq     cue
+    cmp.w   ip, #2
+    beq     cue
+    cmp.w   ip, #4
+    beq     pwr
+    cmp.w   ip, #6
+    beq     pwr
+    sub.w   r0, r0, #0x100
+    cmp     r0, #0xe
+    bx      lr
+cue:
+    cmp     r4, #0
+    ite     eq
+    moveq   r0, #2
+    movne   r0, #0
+    strb.w  r0, [r5, #{CUE_OFF:#x}]
+    b.w     {SET_EXIT:#x}
+pwr:
+    strb.w  r4, [r5, #{PWR_OFF:#x}]
+    b.w     {SET_EXIT:#x}
+"""
+# "current choice" switch (mod32 0x0307B3AA: r5 = node id, r0 = id - 0x103, r1 = 0xff,
+# r7 = settings); replaces "cmp r0, #0x20; beq 0x0307B454"
+ASM_NAVI['cur'] = f"""
+    cmp     r0, #0x20
+    bne     not_123
+    b.w     {CUR_CASE_123:#x}
+not_123:
+    cmp     r0, #0xb
+    bne     not_cue
+    ldrb.w  r0, [r7, #{CUE_OFF:#x}]
+    cmp     r0, #2
+    ite     eq
+    moveq   r0, #0
+    movne   r0, #1
+    b       show
+not_cue:
+    cmp     r0, #0xe
+    bne     out
+    ldrb.w  r0, [r7, #{PWR_OFF:#x}]
+    cmp     r0, #1
+    it      ne
+    movne   r0, #0
+show:
+    strh    r0, [r4, #0xc]
+    strh    r1, [r6, #4]
+out:
+    b.w     {CUR_OUT:#x}
+"""
+# scanner start: the extension list "MP1...DSFCUE" is copied to the stack; ip = "SFCU".
+# Off: "C" -> 0x01, so no .cue file matches (pre-pass and walk alike).
+ASM_NAVI['cue_list'] = f"""
+    movw    r0, #{SETTINGS & 0xffff:#x}
+    movt    r0, #{SETTINGS >> 16:#x}
+    ldrb.w  r0, [r0, #{CUE_OFF:#x}]
+    cmp     r0, #2
+    beq     keep
+    bic     ip, ip, #0xff0000
+    orr     ip, ip, #0x10000
+keep:
+    str.w   ip, [sp, #0x600]
+    bx      lr
+"""
+# main loop: replaces "bl MSG_TEST" (test msg 0x18). On: sleep on every pass unless msg 0x1f.
+# wheel: replaces "mov.w r2, #400" at the four wheel-timer setup sites.
+ASM_NAVI['wfi'] = f"""
+    ldr     r1, pwr_byte
+    ldrb    r1, [r1]
+    cmp     r1, #1
+    beq     on
+    b.w     {MSG_TEST:#x}
+on:
+    ldr     r0, msgs
+    ldr     r0, [r0]
+    mvns    r0, r0
+    lsrs    r0, r0, #31
+    bx      lr
+wheel:
+    ldr     r2, pwr_byte
+    ldrb    r2, [r2]
+    cmp     r2, #1
+    ite     eq
+    moveq.w r2, #1000
+    movne.w r2, #400
+    bx      lr
+    .align 2
+pwr_byte:
+    .word   {SETTINGS + PWR_OFF:#x}
+msgs:
+    .word   {MSG_BITS:#x}
+"""
+WHEEL_OFF = 0x16
+# clock sum loop: replaces "rsb r1, r4, r4, lsl #3" (r4 = row). On, for the codec rows: add
+# B core and B bus to the sums ourselves and skip the row.
+ASM_NAVI['row'] = f"""
+    rsb     r1, r4, r4, lsl #3
+    ldr     r0, pwr_byte2
+    ldrb    r0, [r0]
+    cmp     r0, #1
+    bne     out
+    movs    r2, #2
+    subs    r0, r4, #5
+    cmp     r0, #6
+    bls     hit
+    movs    r2, #4
+    subs    r0, #9
+    cmp     r0, #2
+    bls     hit
+    movs    r2, #5
+    subs    r0, #5
+    cmp     r0, #1
+    bhi     out
+hit:
+    ldr     r0, mhz48
+    muls    r2, r0
+    ldr     r0, [sp, #0x14]
+    add     r0, r2
+    str     r0, [sp, #0x14]
+    ldr     r0, [sp, #0x18]
+    add     r0, r2
+    str     r0, [sp, #0x18]
+    add.w   lr, lr, #{CLOCK_NEXT_ROW - 0x0306B6B4:#x}
+out:
+    bx      lr
+    .align 2
+pwr_byte2:
+    .word   {SETTINGS + PWR_OFF:#x}
+mhz48:
+    .word   48000000
+"""
+# V3.0.0's index compare (mod40 0x0307C270) is a new natural-order compare of the first 4
+# UTF-16 units only; V2.0.0's read both full fields from the database when those were equal.
+# Without that, everything that starts alike groups together (stock V3.0.0 lists "Artist A"
+# and "Artist B" as one artist), and the album key ("albumalbum artist") can't work.
+# This puts the full compare back (case-sensitive, up to the NUL, like V2.0.0).
+ASM_TIE = f"""
+    ldr     r4, db_base
+    ldr     r4, [r4]
+    ldr     r5, field
+    ldr     r0, [r5, #4]
+    add     r4, r0
+    lsls    r4, r4, #9
+    ldr     r5, [r5]
+    add     r4, r5
+    ldrh.w  r0, [r8, #8]
+    add.w   r7, r4, r0, lsl #11
+    ldrh    r0, [r6, #8]
+    add.w   r6, r4, r0, lsl #11
+    ldr     r5, cache
+    ldr     r0, [r5, #8]
+    cmp     r0, r7
+    beq     have_a
+    str     r7, [r5, #8]
+    mov     r1, r7
+    ldr     r3, buf
+    mov.w   r2, #0x100
+    ldr     r0, dev
+    bl      {DB_READ:#x}
+have_a:
+    ldr     r0, [r5, #0xc]
+    cmp     r0, r6
+    beq     have_b
+    str     r6, [r5, #0xc]
+    mov     r1, r6
+    ldr     r3, buf
+    add.w   r3, r3, #0x100
+    mov.w   r2, #0x100
+    ldr     r0, dev
+    bl      {DB_READ:#x}
+have_b:
+    ldr     r0, buf
+    movs    r4, #0
+tie_loop:
+    ldrh    r2, [r0, r4]
+    add.w   r3, r0, #0x100
+    ldrh    r3, [r3, r4]
+    cmp     r2, r3
+    bhi     tie_gt
+    blo     tie_lt
+    cbz     r2, tie_eq
+    adds    r4, #2
+    cmp.w   r4, #0x100
+    blo     tie_loop
+tie_eq:
+    movs    r0, #1
+    b       tie_out
+tie_gt:
+    movs    r0, #2
+    b       tie_out
+tie_lt:
+    movs    r0, #0
+tie_out:
+    pop.w   {{r4, r5, r6, r7, r8, sb, sl, pc}}
+    .align 2
+db_base:
+    .word   {DB_BASE:#x}
+field:
+    .word   {FIELD:#x}
+cache:
+    .word   {CMP_CACHE:#x}
+buf:
+    .word   {TIE_BUF:#x}
+dev:
+    .word   0x30001
+"""
+
+NAVI_ORDER = ('key', 'aa', 'cut', 'mv', 'title', 'restore', 'leaf', 'cur', 'cue_list', 'wfi', 'row')
+
+
+def navi_layout():
+    """place the blocks one after another (4-aligned) in the cave; returns {name: (addr, bytes)}"""
+    out, at = {}, NAVI_CAVE
+    for name in NAVI_ORDER:
+        src = ASM_NAVI[name]
+        if name == 'cut':
+            src = src.replace('{key:#x}', f"{out['key'][0]:#x}")
+        pre = 'n_' + name                        # PREBUILT key (nanitec has a 'key' block too)
+        n = len(PREBUILT[pre]) if pre in PREBUILT else len(keystone_asm(src, at))
+        out[name] = (at, asm(pre, src, at))
+        assert len(out[name][1]) == n
+        at = (at + n + 3) & ~3
+    assert at <= NAVI_CAVE_END, hex(at)
+    w = out['wfi'][1]
+    assert w[WHEEL_OFF - 2:WHEEL_OFF] == H('7047') and w[WHEEL_OFF + 1] == 0x4a, w.hex()
+    return out
+
+
+def navilib_sites():
+    L = navi_layout()
+    A = {k: v[0] for k, v in L.items()}
+    bl = lambda at, tgt: thumb_bl(at, tgt)
+    s = [(0, NAVI_CAVE, H(NAVI_CAVE_STOCK), None),
+         (0, 0x0305172C, b'LRC Time Tags ===', None)]           # the dump's string, past the cave end
+    s += [(0, a, None, b) for a, b in L.values()]
+    tie = asm('n_tie', ASM_TIE, TIE_CAVE)
+    assert TIE_CAVE + len(tie) <= TIE_CAVE_END, len(tie)
+    s += [(0, TIE_CAVE, H('b42e0703'), None),                    # cave still stock (a string pointer)
+          (0, TIE_CAVE, None, tie),
+          (40, CMP_EQUAL - 8, H('0029 18bf 0120 d4d0 bde8f087'), None),
+          (40, CMP_EQUAL, H('bde8f087'), asm('b_tie', f"b.w {TIE_CAVE:#x}", CMP_EQUAL))]
     s += [
-        (0, 0x03064FCC, H('1820'), H('1f20')),            # main loop: 0x0306A204
-        (0, 0x03064FD4, H('08d1'), H('08d0')),            #            0x0306A20C
-        (0, 0x0306BC2C, H('4ff4c872'), H('4ff47a72')),    # wheel timer 400 -> 1000 us
-        (1, 0x0307B378, H('4ff4c872'), H('4ff47a72')),
-        (9, 0x0307D806, H('4ff4c872'), H('4ff47a72')),
-        (33, 0x03083748, H('4ff4c872'), H('4ff47a72')),
+        # mod39 scanner: "title = file name" -> only if the tag gave no title    0x0307C238
+        (39, 0x0307DAAA, H('4ff48072 2146 04f58070'), None),
+        (39, 0x0307DAB4, bl(0x0307DAB4, MEMCPY), bl(0x0307DAB4, A['title'])),
+        # mod39 record serialiser epilogue -> cut "A; B", then write the album key  0x0307B80C
+        (39, 0x0307D088, H('012070bd'), asm('b_cut', f"b.w {A['cut']:#x}", 0x0307D088)),
+        # mod40 index builder: album level of Album / Artist / Genre views +0x600 -> +0x100
+        (40, 0x0307CBEC, H('4ff4c060'), H('4ff48070')),           # 0x0307B32C
+        (40, 0x0307CC1C, H('4ff4c060'), H('4ff48070')),           # 0x0307B35C
+        (40, 0x0307CC50, H('4ff4c060'), H('4ff48070')),           # 0x0307B390
+        # mod40 song-level sort: emit bucket 0 too                               0x0307AE6A
+        (40, 0x0307C726, H('2dd0'), H('00d0')),
+        # mod0 Vorbis comments: ALBUMARTIST compare, value copy                  0x0306F09C / 0x0306F1D4
+        (0, 0x0306E2F0, H('e9f70bfc'), bl(0x0306E2F0, A['aa'])),
+        (0, 0x0306E428, bl(0x0306E428, UTF8_COPY), bl(0x0306E428, A['mv'])),
+        # mod1 settings restore at boot                                         0x0307AA92
+        (1, 0x0307AC7A, H('237f 6746 8cf81c30'), bl(0x0307AC7A, A['restore'])),
+        # mod32 leaf dispatcher, "id - 0x100 < 14" test (bhs at 0x0307D0F8 stays)
+        (32, 0x0307D0F2, H('a0f58070 0e28 27d2'), bl(0x0307D0F2, A['leaf']) + H('00bf')),
+        # mod32 current choice: "cmp r0, #0x20; beq" (the "b 0x0307B490" after it stays)
+        (32, 0x0307B3B6, H('2028 4cd0 69e0'), asm('b_cur', f"b.w {A['cur']:#x}", 0x0307B3B6)),
+        # mod39 scanner start: extension list                                    0x0307B960
+        (39, 0x0307D1DC, H('cdf800c6'), bl(0x0307D1DC, A['cue_list'])),
+        # Power saving: main loop, clock rows, wheel timer
+        (0, 0x03064FCE, bl(0x03064FCE, MSG_TEST), bl(0x03064FCE, A['wfi'])),      # 0x0306A206
+        (0, 0x0306B6B0, H('c4ebc401'), bl(0x0306B6B0, A['row'])),                # 0x0306ADE8
+        (32, SETTINGS_SIZE_AT, H('4ff43672'), None),                              # still 0x2d8 bytes
     ]
+    for seg, at in ((0, 0x0306BC2C), (1, 0x0307B378), (9, 0x0307D806), (33, 0x03083748)):
+        s.append((seg, at, H('4ff4c872'), bl(at, A['wfi'] + WHEEL_OFF)))
     return s
+
+
+SETTINGS_SIZE_AT = 0x0307D328   # mod32 exit: mov.w r2, #0x2d8 (copy of the settings it compares)
+
+PWR_STR = {0: ('省电模式', '关闭', '开启'), 1: ('省電模式', '關閉', '開啟'), 3: ('省電力モード', 'オフ', 'オン')}
+PWR_STR_EN = ('Power saving', 'Off', 'On')
+CUE_STR = {0: ('CUE 文件', '原厂', '关闭'), 1: ('CUE 檔案', '原廠', '關閉'), 3: ('CUEシート', '標準', 'オフ')}
+CUE_STR_EN = ('CUE sheets', 'Stock', 'Off')
+
+
+def navilib_menu(raw):
+    """Music Settings gets "CUE sheets" (nodes 0x10e/0x10f/0x110, the hidden FM Settings
+    subtree), System Settings "Power saving" (0x111/0x112 and Record Settings' first leaf 0x114).
+    Node header u16s: id, parent, index, first child, prev, next, action, child count, children."""
+    off, langs = strings(raw)
+    F = 0xffff
+    nodes = {
+        0x10e: [0x10e, 0xf0, 6, 0x10f, 0x10b, F, F, 2, 0x10f, 0x110],
+        0x10f: [0x10f, 0x10e, 0, F, F, 0x110, 0x17, 0],
+        0x110: [0x110, 0x10e, 1, F, 0x10f, F, 0x18, 0],
+        0x111: [0x111, 0x123, 9, 0x112, 0x160, F, F, 2, 0x112, 0x114],
+        0x112: [0x112, 0x111, 0, F, F, 0x114, 0x1a, 0],
+        0x114: [0x114, 0x111, 1, F, 0x112, F, 0x1b, 0],
+    }
+    for li, (lo, recs) in enumerate(langs):
+        rec = lambda i: off + lo + i * fwtool.STR_REC
+        h = lambda i: list(struct.unpack_from('<29H', raw, rec(i)))
+        ms, gain, st, last = h(0xf0), h(0x10b), h(0x123), h(0x160)
+        assert ms[:3] == [0xf0, 0xef, 0] and ms[7] == 6 and ms[8:14] == [0xf1, 0xfa, 0x103, 0x109, 0x10a, 0x10b] \
+            and ms[14] == F, (li, ms)
+        assert gain[:3] == [0x10b, 0xf0, 5] and gain[5] == F, (li, gain)
+        assert st[:3] == [0x123, 0xef, 3] and st[7] == 9 and st[16] == 0x160 and st[17] == F, (li, st)
+        assert last[:3] == [0x160, 0x123, 8] and last[5] == F, (li, last)
+        # the root (0xef) still lists 0x10e and 0x113 as children, but the player never shows
+        # FM / Record Settings (upstream reuses the same nodes on V2.0.0)
+        assert h(0x10e)[:2] == [0x10e, 0xef] and h(0x10f)[:2] == [0x10f, 0x10e] and h(0x112)[:2] == [0x112, 0x10e] \
+            and h(0x114)[:2] == [0x114, 0x113], li
+        ms[7], ms[14] = 7, 0x10e
+        gain[5] = 0x10e
+        st[7], st[17] = 10, 0x111
+        last[5] = 0x111
+        for i, v in ((0xf0, ms), (0x10b, gain), (0x123, st), (0x160, last)):
+            struct.pack_into('<29H', raw, rec(i), *v)
+        for i, v in nodes.items():
+            struct.pack_into('<29H', raw, rec(i), *(v + [F] * (29 - len(v))))
+        texts = list(zip((0x10e, 0x10f, 0x110), CUE_STR.get(li, CUE_STR_EN)))
+        texts += zip((0x111, 0x112, 0x114), PWR_STR.get(li, PWR_STR_EN))
+        for i, txt in texts:
+            enc = txt.encode('utf-16le')
+            raw[rec(i) + 58:rec(i) + 258] = enc + bytes(200 - len(enc))
 
 
 # ---------------------------------------------------------------- image helpers
@@ -553,15 +1041,14 @@ def check_stock(raw):
             raise SystemExit(f"clock row {i}: unexpected {r}")
 
 
-def apply(raw, power=False, shuffle=True, date=DEFAULT_DATE):
+def apply(raw, shuffle=True, date=DEFAULT_DATE):
     raw = bytearray(raw)
     check_stock(raw)
-    sites = skip_sites() + about_sites() + screenoff_sites() + history_sites()
+    sites = skip_sites() + about_sites() + screenoff_sites() + history_sites() + navilib_sites()
     if shuffle:
         sites += shuffle_sites()
-    if power:
-        sites += power_sites()
     apply_sites(raw, sites)
+    navilib_menu(raw)
     set_date(raw, date)
     size = parse_header(bytes(raw))['size']
     return fwtool.finalize(bytes(raw[:size]))
@@ -583,14 +1070,20 @@ def main(argv):
             if b is None:
                 raise SystemExit('pip install keystone-engine')
             print(f"    '{k}': '{b.hex()}',")
+        for k, (at, b) in navi_layout().items():
+            print(f"    'n_{k}': '{b.hex()}',")
+        A = {k: v[0] for k, v in navi_layout().items()}
+        print(f"    'n_tie': '{keystone_asm(ASM_TIE, TIE_CAVE).hex()}',")
+        for k, src, at in (('b_tie', f"b.w {TIE_CAVE:#x}", CMP_EQUAL), ('b_cut', f"b.w {A['cut']:#x}", 0x0307D088), ('b_cur', f"b.w {A['cur']:#x}", 0x0307B3B6)):
+            print(f"    '{k}': '{keystone_asm(src, at).hex()}',")
         print('}.items()}')
         return
-    opts = {'power': False, 'shuffle': True}
+    opts = {'shuffle': True}
     date, rec, pos = None, False, []
     it = iter(argv)
     for a in it:
         if a == '--power':
-            opts['power'] = True
+            raise SystemExit('--power is gone: Power saving is a switch in System Settings now')
         elif a == '--no-shuffle':
             opts['shuffle'] = False
         elif a == '--recovery':

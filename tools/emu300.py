@@ -4,7 +4,8 @@
   python3 tools/emu300.py IMG WORKDIR ramwatch       stock image: who writes the RAM the mod uses
   python3 tools/emu300.py IMG WORKDIR shuffle        Shuffle / Random Album from the main menu
   python3 tools/emu300.py IMG WORKDIR history        next/prev walk the shuffle history (60 s tracks)
-  python3 tools/emu300.py IMG WORKDIR power on|off   clocks, sleeping and wheel timer while playing
+  python3 tools/emu300.py IMG WORKDIR power off       clocks, sleeping and wheel timer while playing (default settings; Power saving On: tools/settingstest300.py)
+  python3 tools/emu300.py IMG WORKDIR titles         library uses TITLE tags (needs ffmpeg for test files)
 
 WORKDIR gets the virtual eMMC, generated music and screenshots.
 """
@@ -320,11 +321,62 @@ def power(img, work):
     return b_core, cnt, periods
 
 
+TAGGED = [   # (folder, file, ffmpeg format args, TITLE tag or None)
+    ('Tags', '01 file_one.mp3', ['-c:a', 'libmp3lame', '-b:a', '64k'], 'Morning Light'),
+    ('Tags', '02 file_two.mp3', ['-c:a', 'libmp3lame', '-b:a', '64k'], 'Ночной город'),
+    ('Tags', '03 file_three.flac', ['-c:a', 'flac'], 'Zebra Crossing'),
+    ('Tags', '04 untagged.mp3', ['-c:a', 'libmp3lame', '-b:a', '64k'], None),
+]
+
+
+def tagged_music(d):
+    import subprocess
+    if not shutil.which('ffmpeg'):
+        raise SystemExit('titles test needs ffmpeg on PATH')
+    for i, (folder, name, fmt, title) in enumerate(TAGGED):
+        os.makedirs(os.path.join(d, folder), exist_ok=True)
+        meta = ['-metadata', f'title={title}', '-metadata', 'artist=Tester',
+                '-metadata', 'album=Tag Test', '-metadata', f'track={i + 1}'] if title else                ['-map_metadata', '-1', '-id3v2_version', '0', '-write_id3v1', '0']
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                        f'sine=frequency={300 + 50 * i}:duration=30:sample_rate=44100',
+                        '-ac', '2', *fmt, *meta, os.path.join(d, folder, name)], check=True)
+
+
+def titles(img, work):
+    global make_music
+    make_music = tagged_music
+    nand = setup(img, work)
+    r = Run(img, nand, work, 'titles')
+    home = u8(r, SCREEN)
+    r.update_library()
+    r.close()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import dbcheck
+    d = dbcheck.Dump.from_nand(nand)
+    count = struct.unpack_from('<H', d.read(0, 0x40), 0x2e)[0]
+    got = {x['file']: x['title'] for x in dbcheck.records(d, count) if x['file']}
+    for folder, name, _, title in TAGGED:
+        want = title or name
+        have = next((t for f, t in got.items() if f == name or f.startswith(name.rsplit('.', 1)[0])), None)
+        print(f'        {name:20s} -> {have!r}')
+        check(have is not None and (have == want or (title is None and name.startswith(have))),
+              f'{name}: title {have!r} (expected {want!r})')
+    r = Run(img, nand, work, 'titles2')
+    if go_home(r, home) and menu_to(r, 5):       # Shuffle, then Back lands in All Songs
+        menu_pix = pix(r)
+        r.press('ok', after=0.3)
+        wait_for(r, lambda: pix(r) != menu_pix, limit=12)
+        r.adv(3)
+        r.press('back', after=1.2)
+        r.shot('all_songs')
+    r.close()
+
+
 def main(argv):
     if len(argv) < 3:
         raise SystemExit(__doc__)
     img, work, what = argv[0], argv[1], argv[2]
-    res = {'ramwatch': ramwatch, 'shuffle': shuffle, 'history': history, 'power': power}[what](img, work)
+    res = {'ramwatch': ramwatch, 'shuffle': shuffle, 'history': history, 'power': power, 'titles': titles}[what](img, work)
     if what == 'power' and len(argv) > 3:
         b_core, cnt, periods = res
         if argv[3] == 'on':
